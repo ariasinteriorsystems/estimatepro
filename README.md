@@ -99,3 +99,4 @@ npm start
 - Default trade rates live in `lib/rates.ts` (LA County baseline). Edit them there to change the seeded prices for every new estimate; users can still override per-row in the editor.
 - The public proposal endpoint reads through a `SECURITY DEFINER` RPC so anonymous clients never get blanket SELECT on `estimates` — only the row matching the share token is returned.
 - Plan uploads are stored in the `plans` bucket under a folder named after the user's UUID; storage policies enforce that users can only write into their own folder.
+# Trigger rebuild Mon Apr 27 12:50:17 UTC 2026
