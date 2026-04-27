@@ -10,7 +10,8 @@ Built with Next.js 14 (App Router), TypeScript, Tailwind CSS, shadcn-style UI co
 - Email + password auth (Supabase)
 - Dashboard listing all of a user's estimates with status badges
 - New estimate flow with plan upload (PDF / images) to Supabase Storage
-- "Analyze Plans" button that seeds the estimate with mock AI-suggested line items
+- AI-powered "Analyze Plans" (Claude vision) that extracts project type, rooms, trades, and quantities, then seeds line items priced with default LA County rates (configurable in `lib/rates.ts`)
+- Per-estimate chat widget that answers questions about uploaded plans (e.g. "What is the ceiling height in the master bath?")
 - Estimate editor with editable line items, auto-calculating totals, and draft saving
 - Branded proposal generator with client info, terms, and PDF export
 - Public, shareable proposal page (`/p/[token]`) clients can view and accept without an account
@@ -35,9 +36,10 @@ cp .env.example .env.local
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 NEXT_PUBLIC_APP_URL=http://localhost:3000
+ANTHROPIC_API_KEY=sk-ant-your-key
 ```
 
-You can find these in **Supabase → Project Settings → API**.
+You can find the Supabase values in **Supabase → Project Settings → API**. `ANTHROPIC_API_KEY` is required for plan analysis and the plan-chat feature — get one at [console.anthropic.com](https://console.anthropic.com/).
 
 ### 3. Set up the database
 
@@ -71,8 +73,12 @@ components/
   ui/                 — small shadcn-style primitives (Button, Card, Input, …)
   proposal-pdf.tsx    — react-pdf document used for the PDF download
   proposal-preview.tsx — on-screen proposal preview (shared by editor + public view)
+app/api/
+  analyze-plans/      — Claude vision endpoint that extracts project data + suggested line items
+  ask-plans/          — Claude Q&A endpoint for the plan-chat widget
 lib/
   supabase/           — browser, server, and middleware clients (using @supabase/ssr)
+  rates.ts            — default LA County trade rates + applyRates() helper
   types.ts            — typed models for profiles / estimates / line items
   utils.ts            — cn(), formatCurrency(), formatDate()
 middleware.ts         — gates /dashboard and /estimate behind auth
@@ -88,6 +94,8 @@ npm start
 
 ## Notes
 
-- The "Analyze Plans" button is intentionally a stub for the MVP — it currently generates a fixed set of mock line items. Wire it up to your AI of choice in `app/(app)/estimate/new/new-estimate-client.tsx`.
+- "Analyze Plans" sends each uploaded plan (image or PDF, base64-encoded) to Claude (`claude-sonnet-4-20250514`) via `app/api/analyze-plans/route.ts`. Claude returns structured JSON (project type, rooms, trades, quantities, key specs); the API route then prices the quantities with rates from `lib/rates.ts` and returns suggested line items the user can edit before creating the estimate.
+- The plan-chat widget on `/estimate/[id]` posts to `app/api/ask-plans/route.ts`, which forwards the question and plan files to Claude for a free-form answer.
+- Default trade rates live in `lib/rates.ts` (LA County baseline). Edit them there to change the seeded prices for every new estimate; users can still override per-row in the editor.
 - The public proposal endpoint reads through a `SECURITY DEFINER` RPC so anonymous clients never get blanket SELECT on `estimates` — only the row matching the share token is returned.
 - Plan uploads are stored in the `plans` bucket under a folder named after the user's UUID; storage policies enforce that users can only write into their own folder.

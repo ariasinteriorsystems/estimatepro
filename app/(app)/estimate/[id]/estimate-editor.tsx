@@ -34,6 +34,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { cn, formatCurrency } from "@/lib/utils";
 import type { Estimate, LineItem } from "@/lib/types";
+import { PlansChat } from "@/components/plans-chat";
 
 type EditableLineItem = Omit<LineItem, "id" | "estimate_id"> & {
   id: string;
@@ -416,6 +417,8 @@ export function EstimateEditor({
           </CardContent>
         </Card>
       </div>
+
+      <PlansChat planUrls={estimate.plan_urls} />
     </div>
   );
 }

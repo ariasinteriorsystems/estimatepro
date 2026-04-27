@@ -8,6 +8,7 @@ import {
   FileImage,
   FileText,
   Loader2,
+  Plus,
   Sparkles,
   Trash2,
   Upload,
@@ -22,7 +23,17 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { createClient } from "@/lib/supabase/client";
+import { formatCurrency } from "@/lib/utils";
+import type { SuggestedLineItem } from "@/lib/rates";
 
 interface UploadedFile {
   name: string;
@@ -31,50 +42,14 @@ interface UploadedFile {
   contentType: string;
 }
 
-const MOCK_LINE_ITEMS = [
-  {
-    trade: "Site Work",
-    description: "Site preparation, demolition, and debris removal",
-    quantity: 1,
-    unit: "ls",
-    unit_price: 4500,
-  },
-  {
-    trade: "Foundation",
-    description: "Concrete footings and stem walls",
-    quantity: 240,
-    unit: "lf",
-    unit_price: 85,
-  },
-  {
-    trade: "Framing",
-    description: "Lumber package and labor for first-floor framing",
-    quantity: 1,
-    unit: "ls",
-    unit_price: 28000,
-  },
-  {
-    trade: "Roofing",
-    description: "Architectural shingles, underlayment, and flashing",
-    quantity: 22,
-    unit: "sq",
-    unit_price: 525,
-  },
-  {
-    trade: "Electrical",
-    description: "Rough and finish electrical, including panel upgrade",
-    quantity: 1,
-    unit: "ls",
-    unit_price: 12500,
-  },
-  {
-    trade: "Plumbing",
-    description: "Rough and finish plumbing for two bathrooms and kitchen",
-    quantity: 1,
-    unit: "ls",
-    unit_price: 14800,
-  },
-];
+interface AnalysisResult {
+  project_type: string;
+  rooms: string[];
+  trades: string[];
+  key_specs: string[];
+  notes: string;
+  suggested_line_items: SuggestedLineItem[];
+}
 
 export function NewEstimateClient() {
   const router = useRouter();
@@ -85,7 +60,8 @@ export function NewEstimateClient() {
   const [analyzing, setAnalyzing] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [analyzed, setAnalyzed] = useState(false);
+  const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
+  const [editableItems, setEditableItems] = useState<SuggestedLineItem[]>([]);
 
   async function handleFiles(files: FileList | null) {
     if (!files || files.length === 0) return;
@@ -133,10 +109,45 @@ export function NewEstimateClient() {
   }
 
   async function analyzePlans() {
+    setError(null);
     setAnalyzing(true);
-    await new Promise((r) => setTimeout(r, 1200));
-    setAnalyzing(false);
-    setAnalyzed(true);
+    setAnalysis(null);
+    setEditableItems([]);
+    try {
+      const res = await fetch("/api/analyze-plans", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ plan_urls: uploads.map((u) => u.url) }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Failed to analyze plans.");
+        return;
+      }
+      setAnalysis(data as AnalysisResult);
+      setEditableItems(data.suggested_line_items ?? []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to analyze plans.");
+    } finally {
+      setAnalyzing(false);
+    }
+  }
+
+  function updateItem(idx: number, patch: Partial<SuggestedLineItem>) {
+    setEditableItems((prev) =>
+      prev.map((item, i) => (i === idx ? { ...item, ...patch } : item))
+    );
+  }
+
+  function removeItem(idx: number) {
+    setEditableItems((prev) => prev.filter((_, i) => i !== idx));
+  }
+
+  function addItem() {
+    setEditableItems((prev) => [
+      ...prev,
+      { trade: "", description: "", quantity: 1, unit: "ea", unit_price: 0 },
+    ]);
   }
 
   async function createEstimate() {
@@ -157,7 +168,7 @@ export function NewEstimateClient() {
       .from("estimates")
       .insert({
         user_id: user.id,
-        project_name: projectName || "Untitled Project",
+        project_name: projectName || analysis?.project_type || "Untitled Project",
         plan_urls: uploads.map((u) => u.url),
       })
       .select()
@@ -169,10 +180,14 @@ export function NewEstimateClient() {
       return;
     }
 
-    if (analyzed) {
-      const rows = MOCK_LINE_ITEMS.map((item, idx) => ({
-        ...item,
+    if (editableItems.length > 0) {
+      const rows = editableItems.map((item, idx) => ({
         estimate_id: estimate.id,
+        trade: item.trade,
+        description: item.description,
+        quantity: Number(item.quantity) || 0,
+        unit: item.unit,
+        unit_price: Number(item.unit_price) || 0,
         sort_order: idx,
       }));
       await supabase.from("line_items").insert(rows);
@@ -181,8 +196,13 @@ export function NewEstimateClient() {
     router.push(`/estimate/${estimate.id}`);
   }
 
+  const total = editableItems.reduce(
+    (sum, item) => sum + Number(item.quantity) * Number(item.unit_price),
+    0
+  );
+
   return (
-    <div className="container max-w-3xl py-10">
+    <div className="container max-w-4xl py-10">
       <Button asChild variant="ghost" size="sm" className="mb-4 gap-2">
         <Link href="/dashboard">
           <ArrowLeft className="h-4 w-4" />
@@ -308,8 +328,9 @@ export function NewEstimateClient() {
           <CardHeader>
             <CardTitle className="text-lg">Analyze plans</CardTitle>
             <CardDescription>
-              We&apos;ll seed your estimate with smart line-item suggestions you
-              can edit.
+              Claude reads your plans and seeds line-item suggestions using
+              default LA County rates. Edit anything before creating the
+              estimate.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -327,15 +348,188 @@ export function NewEstimateClient() {
               )}
               {analyzing ? "Analyzing…" : "Analyze Plans"}
             </Button>
-            {analyzed && (
-              <div className="rounded-md border border-emerald-200 bg-emerald-50 p-4">
-                <p className="text-sm font-medium text-emerald-900">
-                  Found {MOCK_LINE_ITEMS.length} suggested line items
-                </p>
-                <p className="mt-1 text-sm text-emerald-700">
-                  We&apos;ll add these to your estimate so you can review and
-                  adjust them.
-                </p>
+
+            {analysis && (
+              <div className="space-y-4 rounded-md border bg-card p-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {analysis.project_type && (
+                    <div>
+                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Project type
+                      </p>
+                      <p className="text-sm">{analysis.project_type}</p>
+                    </div>
+                  )}
+                  {analysis.rooms.length > 0 && (
+                    <div>
+                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Rooms / areas
+                      </p>
+                      <p className="text-sm">{analysis.rooms.join(", ")}</p>
+                    </div>
+                  )}
+                  {analysis.trades.length > 0 && (
+                    <div>
+                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Trades
+                      </p>
+                      <p className="text-sm">{analysis.trades.join(", ")}</p>
+                    </div>
+                  )}
+                  {analysis.key_specs.length > 0 && (
+                    <div>
+                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        Key specs
+                      </p>
+                      <ul className="list-disc pl-5 text-sm">
+                        {analysis.key_specs.map((spec, i) => (
+                          <li key={i}>{spec}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+                {analysis.notes && (
+                  <p className="text-sm text-muted-foreground">
+                    <span className="font-medium">Notes:</span> {analysis.notes}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {analysis && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-medium">
+                    Suggested line items ({editableItems.length})
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={addItem}
+                    className="gap-2"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Add row
+                  </Button>
+                </div>
+                {editableItems.length > 0 ? (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-[120px]">Trade</TableHead>
+                        <TableHead>Description</TableHead>
+                        <TableHead className="w-[80px]">Qty</TableHead>
+                        <TableHead className="w-[80px]">Unit</TableHead>
+                        <TableHead className="w-[100px]">Unit price</TableHead>
+                        <TableHead className="w-[100px] text-right">
+                          Total
+                        </TableHead>
+                        <TableHead className="w-[40px]" />
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {editableItems.map((item, idx) => {
+                        const lineTotal =
+                          Number(item.quantity) * Number(item.unit_price);
+                        return (
+                          <TableRow key={idx}>
+                            <TableCell>
+                              <Input
+                                value={item.trade}
+                                onChange={(e) =>
+                                  updateItem(idx, { trade: e.target.value })
+                                }
+                                className="h-9"
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <Input
+                                value={item.description}
+                                onChange={(e) =>
+                                  updateItem(idx, {
+                                    description: e.target.value,
+                                  })
+                                }
+                                className="h-9"
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <Input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={item.quantity}
+                                onChange={(e) =>
+                                  updateItem(idx, {
+                                    quantity:
+                                      e.target.value === ""
+                                        ? 0
+                                        : Number(e.target.value),
+                                  })
+                                }
+                                className="h-9"
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <Input
+                                value={item.unit}
+                                onChange={(e) =>
+                                  updateItem(idx, { unit: e.target.value })
+                                }
+                                className="h-9"
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <Input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={item.unit_price}
+                                onChange={(e) =>
+                                  updateItem(idx, {
+                                    unit_price:
+                                      e.target.value === ""
+                                        ? 0
+                                        : Number(e.target.value),
+                                  })
+                                }
+                                className="h-9"
+                              />
+                            </TableCell>
+                            <TableCell className="text-right font-medium tabular-nums">
+                              {formatCurrency(lineTotal)}
+                            </TableCell>
+                            <TableCell>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => removeItem(idx)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                ) : (
+                  <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+                    Claude didn&apos;t extract any quantities it could price.
+                    Add rows manually or skip ahead — you can edit everything
+                    after creating the estimate.
+                  </p>
+                )}
+                {editableItems.length > 0 && (
+                  <div className="flex justify-end pr-12 text-sm">
+                    <span className="font-medium">
+                      Estimated total: {formatCurrency(total)}
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </CardContent>
