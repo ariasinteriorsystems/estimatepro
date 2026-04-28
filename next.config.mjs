@@ -15,3 +15,4 @@ const nextConfig = {
 
 export default nextConfig;
 // Deploy trigger Tue Apr 28 02:37:56 UTC 2026
+// rebuild trigger
