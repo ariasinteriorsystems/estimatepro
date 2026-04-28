@@ -261,11 +261,11 @@ export function EstimateEditor({
               />
             </div>
 
-            {estimate.plan_urls.length > 0 && (
+            {((typeof estimate.plan_urls === "string" ? JSON.parse(estimate.plan_urls || "[]") : estimate.plan_urls) || []).length > 0 && (
               <div className="space-y-2 pt-2">
                 <Label>Uploaded plans</Label>
                 <ul className="space-y-1">
-                  {estimate.plan_urls.map((url) => (
+                  {((typeof estimate.plan_urls === "string" ? JSON.parse(estimate.plan_urls || "[]") : estimate.plan_urls) || []).map((url) => (
                     <li key={url}>
                       <a
                         href={url}
@@ -418,7 +418,7 @@ export function EstimateEditor({
         </Card>
       </div>
 
-      <PlansChat planUrls={estimate.plan_urls} />
+      <PlansChat planUrls={typeof estimate.plan_urls === "string" ? JSON.parse(estimate.plan_urls || "[]") : (estimate.plan_urls || [])} />
     </div>
   );
 }
