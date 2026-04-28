@@ -1,0 +1,1 @@
+self.__REACT_LOADABLE_MANIFEST='{"app/(app)/estimate/[id]/proposal/proposal-client.tsx -> @react-pdf/renderer":{"id":7219,"files":[]},"app/p/[token]/public-proposal-client.tsx -> @react-pdf/renderer":{"id":7219,"files":[]}}';

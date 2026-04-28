@@ -169,7 +169,7 @@ export function NewEstimateClient() {
       .insert({
         user_id: user.id,
         project_name: projectName || analysis?.project_type || "Untitled Project",
-        plan_urls: uploads.map((u) => u.url),
+        plan_urls: JSON.stringify(uploads.map((u) => u.url)),
       })
       .select()
       .single();

@@ -1,0 +1,14 @@
+{
+  "/_not-found/page": "app/_not-found/page.js",
+  "/auth/callback/route": "app/auth/callback/route.js",
+  "/p/[token]/page": "app/p/[token]/page.js",
+  "/page": "app/page.js",
+  "/api/ask-plans/route": "app/api/ask-plans/route.js",
+  "/api/analyze-plans/route": "app/api/analyze-plans/route.js",
+  "/(app)/estimate/[id]/page": "app/(app)/estimate/[id]/page.js",
+  "/(app)/estimate/new/page": "app/(app)/estimate/new/page.js",
+  "/(app)/dashboard/page": "app/(app)/dashboard/page.js",
+  "/(app)/estimate/[id]/proposal/page": "app/(app)/estimate/[id]/proposal/page.js",
+  "/(auth)/login/page": "app/(auth)/login/page.js",
+  "/(auth)/signup/page": "app/(auth)/signup/page.js"
+}
