@@ -265,7 +265,7 @@ export function EstimateEditor({
               <div className="space-y-2 pt-2">
                 <Label>Uploaded plans</Label>
                 <ul className="space-y-1">
-                  {((typeof estimate.plan_urls === "string" ? JSON.parse(estimate.plan_urls || "[]") : estimate.plan_urls) || []).map((url) => (
+                  {((typeof estimate.plan_urls === "string" ? JSON.parse(estimate.plan_urls || "[]") : estimate.plan_urls) || []).map((url: string) => (
                     <li key={url}>
                       <a
                         href={url}
